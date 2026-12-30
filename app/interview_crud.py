@@ -17,8 +17,15 @@ def get_interview(db: Session, interview_id: int):
     ).first()
 
 
-def get_all_interviews(db: Session, skip: int = 0, limit: int = 100):
-    return db.query(Interview).offset(skip).limit(limit).all()
+def get_all_interviews(db: Session, page: int = 1, page_size: int = 20):
+    """Return one page of interviews, newest first."""
+    return (
+        db.query(Interview)
+        .order_by(Interview.id.desc())
+        .offset((page - 1) * page_size)
+        .limit(page_size)
+        .all()
+    )
 
 
 def get_interviews_by_application(db: Session, application_id: int):

@@ -1,4 +1,5 @@
 from sqlalchemy import Column, Date, DateTime, Integer, String, Text, func
+from sqlalchemy.orm import relationship
 
 from .database import Base
 
@@ -23,3 +24,14 @@ class Application(Base):
         onupdate=func.now(),
         nullable=False,
     )
+
+    # Deleting an application also deletes its interviews.
+    interviews = relationship(
+        "Interview",
+        back_populates="application",
+        cascade="all, delete-orphan",
+    )
+
+
+# "Interview" above is looked up by name, so its module must always be loaded too.
+from . import interview_models  # noqa: E402,F401

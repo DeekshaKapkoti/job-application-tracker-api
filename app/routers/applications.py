@@ -29,7 +29,7 @@ def create_application(
     description="Return application records with optional pagination.",
 )
 def get_all_applications(
-    page: int = Query(1, ge=1, description="Page number, starting from 1"),
+    page: int = Query(1, ge=1, le=schemas.MAX_DB_INTEGER, description="Page number, starting from 1"),
     page_size: int = Query(20, ge=1, le=100, description="Number of records per page"),
     db: Session = Depends(get_db),
 ):
@@ -88,7 +88,7 @@ def get_application_summary(db: Session = Depends(get_db)):
     summary="Get application by ID",
     description="Return one application record by its ID.",
 )
-def get_application_by_id(application_id: int, db: Session = Depends(get_db)):
+def get_application_by_id(application_id: schemas.RecordId, db: Session = Depends(get_db)):
     application = crud.get_application_by_id(db, application_id)
     if application is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Application not found")
@@ -103,7 +103,7 @@ def get_application_by_id(application_id: int, db: Session = Depends(get_db)):
     description="Update an existing application record.",
 )
 def update_application(
-    application_id: int,
+    application_id: schemas.RecordId,
     payload: schemas.ApplicationUpdate,
     db: Session = Depends(get_db),
 ):
@@ -119,7 +119,7 @@ def update_application(
     summary="Delete application",
     description="Delete an application record by ID.",
 )
-def delete_application(application_id: int, db: Session = Depends(get_db)):
+def delete_application(application_id: schemas.RecordId, db: Session = Depends(get_db)):
     deleted = crud.delete_application(db, application_id)
     if not deleted:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Application not found")

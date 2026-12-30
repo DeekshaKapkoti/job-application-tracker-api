@@ -78,13 +78,13 @@ def filter_applications_by_status(db: Session, status: str) -> list[models.Appli
 
 def search_applications(db: Session, keyword: str) -> list[models.Application]:
     """Search applications by company name or job title."""
-    pattern = f"%{keyword}%"
+    # autoescape makes % and _ match themselves instead of acting as SQL wildcards.
     return (
         db.query(models.Application)
         .filter(
             or_(
-                models.Application.company_name.ilike(pattern),
-                models.Application.job_title.ilike(pattern),
+                models.Application.company_name.icontains(keyword, autoescape=True),
+                models.Application.job_title.icontains(keyword, autoescape=True),
             )
         )
         .order_by(models.Application.id.desc())

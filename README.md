@@ -1,14 +1,54 @@
 # Job Application and Interview Preparation Tracker API
 
+> **Attribution:** This project extends [innovationty/interview-tracker-api](https://github.com/innovationty/interview-tracker-api), which is the work of its original author. The interviews feature and the improvements listed under [Credits and Contributions](#credits-and-contributions) were added by Deeksha Kapkoti.
+
 ## Project Overview
 
-This project is a backend-only REST API built for university coursework. It helps users track job applications, interview stages, notes, and outcomes in a simple and structured way.
+This project is a backend-only REST API. The original version was built by its author for university coursework. It helps users track job applications, interview stages, notes, and outcomes in a simple and structured way.
 
 The API is designed to be:
 
 - easy to understand for students
 - suitable for Swagger UI demonstration
 - suitable for a technical report and oral presentation
+
+## Credits and Contributions
+
+### Original work
+
+By [innovationty](https://github.com/innovationty) (commit author name `sc22tw`), April 2026, commits `14454fa` to `35da408`:
+
+- The FastAPI project structure, database setup and `applications` table
+- All `/applications` endpoints: create, read, update, delete, pagination, filter, search and summary
+- The seed dataset, the CSV import script and the first application tests
+- The Dockerfile, Procfile, `PYTHONANYWHERE_DEPLOYMENT.md` and `TECHNICAL_REPORT.md`
+- Most of this README
+
+### Added in this version
+
+By Deeksha Kapkoti, November to December 2026, all commits after `35da408`:
+
+| Area | Contribution | Files |
+|---|---|---|
+| Interviews | New `interviews` table linked to applications, with full create, read, update and delete endpoints | `app/api_interviews.py`, `app/interview_crud.py`, `app/interview_models.py` (new) |
+| Time zones | Interview times must include a time zone and are stored in UTC | `app/database.py`, `app/schemas.py` |
+| Validation | `null` in required fields, unknown fields, blank names and out-of-range IDs return 422 instead of crashing or being ignored | `app/schemas.py`, `app/routers/applications.py` |
+| Data integrity | Foreign keys are enforced, and deleting an application deletes its interviews | `app/database.py`, `app/models.py` |
+| Search | `%` and `_` are treated as plain text | `app/crud.py` |
+| CSV import | Rows are checked with the API's rules, and invalid rows are reported instead of changed | `scripts/import_applications_csv.py` |
+| Tests | Grew from 10 to 90, using an in-memory database | `tests/` |
+
+These additions were developed with AI assistance (Claude Code).
+
+To see exactly what was added:
+
+```bash
+git diff 35da408 HEAD
+```
+
+### License
+
+The original repository had no license when checked on 30 December 2026, so its author keeps all rights to the original code. This repository does not grant permission to reuse that code. Please contact the original author about reuse.
 
 ## Coursework Purpose
 

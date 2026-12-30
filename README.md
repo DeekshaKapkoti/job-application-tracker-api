@@ -197,6 +197,20 @@ Alternative OpenAPI JSON:
 
 - http://127.0.0.1:8000/openapi.json
 
+## Accounts and Login
+
+| Method | Path | Purpose |
+|---|---|---|
+| POST | `/auth/register` | Create an account with an email and a password of 12 to 128 characters |
+| POST | `/auth/login` | Get an access token that is valid for 30 minutes (form fields `username`, which is the email, and `password`) |
+| GET | `/auth/me` | View the logged-in account |
+
+Every `/applications` endpoint requires the token in an `Authorization: Bearer <token>` header. Users can only reach their own applications. Another user's application returns 404, the same as one that does not exist.
+
+`/interviews` endpoints do not require login yet.
+
+In Swagger UI, use the **Authorize** button and enter the email as the username.
+
 ## Interview Endpoints
 
 | Method | Path | Purpose |
@@ -243,7 +257,9 @@ Clients should convert the returned time to the user's local time for display. T
 | Code | Meaning |
 |---|---|
 | 400 | The search keyword is blank |
-| 404 | The application or interview does not exist |
+| 401 | The login details are wrong, or the token is missing, invalid or expired |
+| 404 | The application or interview does not exist, or the application belongs to another user |
+| 409 | The email is already registered |
 | 422 | The request is invalid: for example a wrong value, an unknown field name, `null` in a required field, or an ID outside 1 to 2147483647 |
 
 ## Running Tests
@@ -262,10 +278,10 @@ The current PythonAnywhere deployment flow is documented in [PYTHONANYWHERE_DEPL
 
 The repository includes a professional seed dataset with **49 job application records** from leading technology companies (Google, Microsoft, Amazon, Apple, Netflix, Tesla, IBM, Oracle, Spotify, and others).
 
-Run the CSV import script to load the dataset:
+Register a user first, then run the CSV import script with that user's email. The imported applications will belong to them:
 
 ```bash
-python scripts/import_applications_csv.py
+python scripts/import_applications_csv.py --email you@example.com
 ```
 
 Output:

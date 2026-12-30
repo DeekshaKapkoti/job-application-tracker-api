@@ -2,7 +2,8 @@ from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy.orm import Session
 
 from .database import get_db
-from . import crud, interview_crud
+from . import interview_crud
+from .models import Application
 from .schemas import (
     MAX_DB_INTEGER,
     InterviewCreate,
@@ -20,7 +21,8 @@ router = APIRouter(
 
 def require_application(db: Session, application_id: int) -> None:
     """Stop the request with a 404 if the application does not exist."""
-    if crud.get_application_by_id(db, application_id) is None:
+    # TODO: interviews are not protected by login yet, so this ignores the owner.
+    if db.get(Application, application_id) is None:
         raise HTTPException(status_code=404, detail="Application not found")
 
 

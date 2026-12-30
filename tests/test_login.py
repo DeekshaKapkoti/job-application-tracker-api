@@ -19,6 +19,12 @@ PASSWORD = "correct horse battery staple"
 
 
 @pytest.fixture
+def client(anonymous_client):
+    """These tests start without a logged-in user."""
+    return anonymous_client
+
+
+@pytest.fixture
 def alice(client):
     response = client.post("/auth/register", json={"email": EMAIL, "password": PASSWORD})
     assert response.status_code == 201

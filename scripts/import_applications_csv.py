@@ -1,3 +1,4 @@
+import argparse
 import csv
 import sys
 from pathlib import Path
@@ -11,6 +12,7 @@ if str(PROJECT_ROOT) not in sys.path:
 from app.database import Base, SessionLocal, engine
 from app.models import Application
 from app.schemas import ApplicationCreate
+from app.user_crud import get_user_by_email
 
 
 def parse_row(row: dict) -> ApplicationCreate:
@@ -31,8 +33,8 @@ def describe_error(error: ValidationError) -> str:
     return "; ".join(f"{item['loc'][0]}: {item['msg']}" for item in error.errors())
 
 
-def import_csv(csv_path: Path) -> tuple[int, list[str]]:
-    """Save the valid rows. Return how many were saved and a message for each bad row."""
+def import_csv(csv_path: Path, owner_id: int) -> tuple[int, list[str]]:
+    """Save the valid rows for one user. Return how many were saved and a message for each bad row."""
     db = SessionLocal()
     inserted = 0
     errors = []
@@ -48,7 +50,7 @@ def import_csv(csv_path: Path) -> tuple[int, list[str]]:
                     errors.append(f"Line {reader.line_num}: {describe_error(error)}")
                     continue
 
-                db.add(Application(**data.model_dump()))
+                db.add(Application(**data.model_dump(), owner_id=owner_id))
                 inserted += 1
 
         db.commit()
@@ -58,12 +60,22 @@ def import_csv(csv_path: Path) -> tuple[int, list[str]]:
 
 
 def main():
+    parser = argparse.ArgumentParser(description="Import applications from the seed CSV file.")
+    parser.add_argument("--email", required=True, help="registered user who will own the rows")
+    args = parser.parse_args()
+
     csv_path = Path("data/job_applications_seed.csv")
     if not csv_path.exists():
         raise FileNotFoundError(f"CSV file not found: {csv_path}")
 
     Base.metadata.create_all(bind=engine)
-    inserted_count, errors = import_csv(csv_path)
+    with SessionLocal() as db:
+        user = get_user_by_email(db, args.email)
+        if user is None:
+            sys.exit(f"No user with the email {args.email}. Register it first.")
+        owner_id = user.id
+
+    inserted_count, errors = import_csv(csv_path, owner_id)
     print(f"Imported {inserted_count} records from {csv_path}")
 
     if errors:

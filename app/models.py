@@ -1,4 +1,4 @@
-from sqlalchemy import Column, Date, DateTime, Integer, String, Text, func
+from sqlalchemy import Column, Date, DateTime, ForeignKey, Integer, String, Text, func
 from sqlalchemy.orm import relationship
 
 from .database import Base, UTCDateTime
@@ -19,6 +19,8 @@ class Application(Base):
     __tablename__ = "applications"
 
     id = Column(Integer, primary_key=True, index=True)
+    # Every application belongs to one user. Interviews get their owner through it.
+    owner_id = Column(Integer, ForeignKey("users.id"), nullable=False, index=True)
     company_name = Column(String(120), nullable=False, index=True)
     job_title = Column(String(120), nullable=False, index=True)
     application_date = Column(Date, nullable=False)

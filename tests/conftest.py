@@ -14,6 +14,8 @@ from sqlalchemy.pool import StaticPool
 
 from app.database import Base, get_db, make_engine
 from app.main import app
+from app.models import User
+from app.security import create_access_token
 
 
 @pytest.fixture
@@ -28,8 +30,8 @@ def session_factory():
 
 
 @pytest.fixture
-def client(session_factory):
-    """Return a test client whose requests use the test database."""
+def anonymous_client(session_factory):
+    """Return a client that is not logged in and uses the test database."""
 
     def override_get_db():
         db = session_factory()
@@ -41,6 +43,41 @@ def client(session_factory):
     app.dependency_overrides[get_db] = override_get_db
     yield TestClient(app)
     app.dependency_overrides.clear()
+
+
+@pytest.fixture
+def add_user(session_factory):
+    """Return a helper that saves a user directly and returns the new ID.
+
+    Skipping the slow password hash keeps the tests fast. Registering and
+    logging in for real is tested in test_auth.py and test_login.py.
+    """
+
+    def _add(email):
+        with session_factory() as db:
+            user = User(email=email, hashed_password="not-a-real-hash")
+            db.add(user)
+            db.commit()
+            return user.id
+
+    return _add
+
+
+@pytest.fixture
+def log_in(anonymous_client, add_user):
+    """Return a helper that creates a user and returns a client logged in as them."""
+
+    def _log_in(email):
+        token = create_access_token(add_user(email))
+        return TestClient(app, headers={"Authorization": f"Bearer {token}"})
+
+    return _log_in
+
+
+@pytest.fixture
+def client(log_in):
+    """Return a client logged in as Alice."""
+    return log_in("alice@example.com")
 
 
 @pytest.fixture

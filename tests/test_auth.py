@@ -10,6 +10,12 @@ EMAIL = "alice@example.com"
 PASSWORD = "correct horse battery staple"
 
 
+@pytest.fixture
+def client(anonymous_client):
+    """These tests start without a logged-in user."""
+    return anonymous_client
+
+
 def register(client, **overrides):
     return client.post(
         "/auth/register", json={"email": EMAIL, "password": PASSWORD, **overrides}

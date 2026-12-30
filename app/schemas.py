@@ -87,6 +87,11 @@ class UserResponse(BaseModel):
     model_config = {"from_attributes": True}
 
 
+class TokenResponse(BaseModel):
+    access_token: str
+    token_type: str = "bearer"
+
+
 class ApplicationBase(BaseModel):
     company_name: str = Field(..., min_length=1, max_length=120)
     job_title: str = Field(..., min_length=1, max_length=120)

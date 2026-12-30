@@ -168,6 +168,14 @@ webcwk1/
 pip install -r requirements.txt
 ```
 
+4. Copy `.env.example` to `.env`, then set `SECRET_KEY` to the output of:
+
+```bash
+python -c "import secrets; print(secrets.token_urlsafe(48))"
+```
+
+The app does not start without a `SECRET_KEY` of at least 32 characters. It signs the login tokens, so keep `.env` private. On a server, set it as an environment variable instead.
+
 ## Run Locally
 
 Run the API server:

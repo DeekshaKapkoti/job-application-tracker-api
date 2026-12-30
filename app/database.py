@@ -1,13 +1,10 @@
-import os
 from datetime import timezone
 
 from sqlalchemy import DateTime, create_engine, event
 from sqlalchemy.orm import declarative_base, sessionmaker
 from sqlalchemy.types import TypeDecorator
 
-# Set the DATABASE_URL environment variable to use another database.
-# The default is an SQLite file in the folder the app is started from.
-DATABASE_URL = os.getenv("DATABASE_URL", "sqlite:///./job_tracker.db")
+from .config import DATABASE_URL
 
 
 def make_engine(url: str, **options):

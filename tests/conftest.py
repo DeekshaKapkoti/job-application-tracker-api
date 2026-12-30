@@ -2,8 +2,10 @@
 
 import os
 
-# Must be set before importing the app, so tests never open job_tracker.db.
+# Must be set before importing the app, so tests never open job_tracker.db
+# or use a real key.
 os.environ["DATABASE_URL"] = "sqlite://"
+os.environ["SECRET_KEY"] = "test-only-key-that-is-not-used-anywhere-else"
 
 import pytest
 from fastapi.testclient import TestClient

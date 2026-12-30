@@ -25,14 +25,15 @@ By Deeksha Kapkoti, November to December 2026, all commits after `35da408`:
 | Area | Contribution | Files |
 |---|---|---|
 | Accounts and login | Registration, Argon2 password hashing and 30-minute JWT access tokens | `app/routers/auth.py`, `app/security.py`, `app/dependencies.py`, `app/user_crud.py`, `app/config.py` (new) |
+| Login rate limiting | Repeated failed logins are blocked for up to 15 minutes | `app/login_limiter.py` (new) |
 | Private data | Every application has an owner, and interviews are private through their application | `app/crud.py`, `app/interview_crud.py`, `app/models.py` |
 | Interviews | New `interviews` table linked to applications, with full create, read, update and delete endpoints | `app/api_interviews.py`, `app/interview_crud.py`, `app/interview_models.py` (new) |
-| Time zones | Interview times must include a time zone and are stored in UTC | `app/database.py`, `app/schemas.py` |
+| Time zones | Interview times must include a time zone. All times are stored and returned in UTC | `app/database.py`, `app/schemas.py` |
 | Validation | `null` in required fields, unknown fields, blank names and out-of-range IDs return 422 instead of crashing or being ignored | `app/schemas.py`, `app/routers/applications.py` |
 | Data integrity | Foreign keys are enforced, and deleting an application deletes its interviews | `app/database.py`, `app/models.py` |
 | Search | `%` and `_` are treated as plain text | `app/crud.py` |
 | CSV import | Rows are checked with the API's rules, and invalid rows are reported instead of changed | `scripts/import_applications_csv.py` |
-| Tests and CI | Grew from 10 to 222 tests, run by GitHub Actions on pushes and pull requests | `tests/`, `.github/workflows/tests.yml` |
+| Tests and CI | Grew from 10 to 249 tests, run by GitHub Actions on pushes and pull requests | `tests/`, `.github/workflows/tests.yml` |
 
 These additions were developed with AI assistance (Claude Code).
 
@@ -49,6 +50,7 @@ The original repository had no license when checked on 30 December 2026, so its 
 ## Main Features
 
 - Register, log in and view your account
+- Limit repeated failed logins
 - Keep each user's applications and interviews private
 - Create a job application record
 - List all application records
@@ -125,11 +127,12 @@ interview-tracker-api/
 |   |-- main.py                    Creates the app and connects the routes
 |   |-- config.py                  Reads settings from the environment
 |   |-- database.py                Database connection and UTC column type
-|   |-- models.py                  users and applications tables
+|   |-- models.py                  users, login attempts and applications tables
 |   |-- interview_models.py        interviews table
 |   |-- schemas.py                 Input checks and response formats
 |   |-- security.py                Password hashing and tokens
 |   |-- dependencies.py            Finds the logged-in user
+|   |-- login_limiter.py           Limits failed logins
 |   |-- user_crud.py               User queries
 |   |-- crud.py                    Application queries
 |   |-- interview_crud.py          Interview queries
@@ -217,6 +220,17 @@ Every `/applications` and `/interviews` endpoint requires the token in an `Autho
 
 An interview belongs to the owner of its application. It can only be created in, or moved to, an application of the same user.
 
+### Login Limits
+
+Failed logins are counted over a moving 15-minute window:
+
+- 5 failures for the same email from the same network address
+- 20 failures from the same network address for any emails
+
+After that, login returns 429 with a `Retry-After` header giving the seconds to wait. A successful login clears the count for that email and address. Only scrambled codes are stored, not the emails or addresses.
+
+Behind a reverse proxy, configure the server to trust the proxy's forwarded address (for example Uvicorn's `--forwarded-allow-ips`). Otherwise all visitors appear to share one address and one limit.
+
 In Swagger UI, use the **Authorize** button and enter the email as the username.
 
 ## Interview Endpoints
@@ -258,7 +272,7 @@ Example request body for `POST /interviews/`:
 
 Clients should convert the returned time to the user's local time for display. The original offset is not kept.
 
-`created_at` and `updated_at` are also in UTC when using SQLite, but are returned without the `Z`.
+`created_at` and `updated_at` are also returned in UTC, for example `2026-12-30T13:07:04Z`.
 
 ## Error Responses
 
@@ -269,6 +283,7 @@ Clients should convert the returned time to the user's local time for display. T
 | 404 | The application or interview does not exist, or it belongs to another user |
 | 409 | The email is already registered |
 | 422 | The request is invalid: for example a wrong value, an unknown field name, `null` in a required field, or an ID outside 1 to 2147483647 |
+| 429 | Too many failed logins. Wait for the time in the `Retry-After` header |
 
 ## Running Tests
 
@@ -276,7 +291,7 @@ Clients should convert the returned time to the user's local time for display. T
 python -m pytest -q
 ```
 
-There are 222 tests. They use an in-memory database and never open `job_tracker.db`. GitHub Actions also runs them with Python 3.12 on every push and pull request.
+There are 249 tests. They use an in-memory database and never open `job_tracker.db`. GitHub Actions also runs them with Python 3.12 on every push and pull request.
 
 | File | Tests | Covers |
 |---|---|---|
@@ -284,10 +299,13 @@ There are 222 tests. They use an in-memory database and never open `job_tracker.
 | `test_interviews.py` | 45 | Interview endpoints and time zones |
 | `test_ownership.py` | 43 | Login required, and two users kept apart |
 | `test_login.py` | 39 | Login, tokens and the secret key |
-| `test_auth.py` | 36 | Registration |
+| `test_auth.py` | 37 | Registration |
+| `test_login_limiter.py` | 19 | Login rate limiting |
 | `test_security.py` | 9 | Password hashing |
+| `test_timestamps.py` | 5 | UTC timestamps |
 | `test_users.py` | 4 | Users table |
 | `test_import_csv.py` | 3 | CSV import |
+| `test_database.py` | 2 | Creating tables when several servers start together |
 
 ## Deployment
 
@@ -297,7 +315,7 @@ Any deployment of this version must set `SECRET_KEY` as an environment variable 
 
 ## Known Limitations
 
-- Login attempts are not limited yet.
+- Login attempts are limited, but registration is not.
 - There is no logout, password reset or email confirmation. A token works until it expires.
 - Filter and search results are not paginated.
 - SQLite suits local use and small deployments. There are no database migrations yet.

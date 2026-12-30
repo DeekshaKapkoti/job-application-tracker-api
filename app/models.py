@@ -15,6 +15,18 @@ class User(Base):
     created_at = Column(UTCDateTime, server_default=func.now(), nullable=False)
 
 
+class LoginAttempt(Base):
+    """A recent login that failed or is still being checked. See login_limiter.py."""
+
+    __tablename__ = "login_attempts"
+
+    id = Column(Integer, primary_key=True)
+    # Scrambled codes, not real emails or network addresses.
+    account_key = Column(String(64), nullable=False, index=True)
+    address_key = Column(String(64), nullable=True, index=True)
+    created_at = Column(UTCDateTime, nullable=False, index=True)
+
+
 class Application(Base):
     __tablename__ = "applications"
 

@@ -4,12 +4,12 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 
 from . import models, interview_models
-from .database import Base, engine
+from .database import create_tables
 from .routers import applications, auth
 from .api_interviews import router as interview_router
 
 # Create database tables
-Base.metadata.create_all(bind=engine)
+create_tables()
 
 app = FastAPI(
     title="Job Application and Interview Preparation Tracker API",

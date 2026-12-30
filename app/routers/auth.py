@@ -1,8 +1,8 @@
-from fastapi import APIRouter, Depends, HTTPException, Response, status
+from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 from fastapi.security import OAuth2PasswordRequestForm
 from sqlalchemy.orm import Session
 
-from .. import schemas, user_crud
+from .. import login_limiter, schemas, user_crud
 from ..database import get_db
 from ..dependencies import get_current_user
 from ..models import User
@@ -34,13 +34,27 @@ def register(payload: schemas.UserCreate, db: Session = Depends(get_db)):
     response_model=schemas.TokenResponse,
     summary="Log in",
     description="Send your email in the `username` field. Returns a token valid for 30 minutes.",
-    responses={401: {"description": "Incorrect email or password"}},
+    responses={
+        401: {"description": "Incorrect email or password"},
+        429: {"description": "Too many failed attempts. See the Retry-After header."},
+    },
 )
 def login(
+    request: Request,
     response: Response,
     form: OAuth2PasswordRequestForm = Depends(),
     db: Session = Depends(get_db),
 ):
+    address = request.client.host if request.client else None
+    try:
+        login_limiter.start_attempt(db, form.username, address)
+    except login_limiter.TooManyAttempts as error:
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail="Too many login attempts. Try again later.",
+            headers={"Retry-After": str(error.retry_after)},
+        ) from None
+
     user = user_crud.authenticate_user(db, form.username, form.password)
     if user is None:
         # The same message for both mistakes, so it does not reveal who has an account.
@@ -49,6 +63,8 @@ def login(
             detail="Incorrect email or password",
             headers={"WWW-Authenticate": "Bearer"},
         )
+
+    login_limiter.clear_attempts(db, form.username, address)
 
     # Browsers and proxies must not keep a copy of the token.
     response.headers["Cache-Control"] = "no-store"

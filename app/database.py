@@ -1,6 +1,8 @@
+import time
 from datetime import timezone
 
 from sqlalchemy import DateTime, create_engine, event
+from sqlalchemy.exc import DBAPIError
 from sqlalchemy.orm import declarative_base, sessionmaker
 from sqlalchemy.types import TypeDecorator
 
@@ -36,6 +38,22 @@ SessionLocal = sessionmaker(
 
 # Base class for all ORM models.
 Base = declarative_base()
+
+
+def create_tables(attempts: int = 10) -> None:
+    """Create any missing tables.
+
+    When several server processes start together, another one may create a table
+    first. The error is then harmless, so look again and create what is left.
+    """
+    for attempts_left in reversed(range(attempts)):
+        try:
+            Base.metadata.create_all(bind=engine)
+            return
+        except DBAPIError:
+            if attempts_left == 0:
+                raise
+            time.sleep(0.1)
 
 
 class UTCDateTime(TypeDecorator):

@@ -1,7 +1,8 @@
 import csv
 import sys
-from datetime import datetime
 from pathlib import Path
+
+from pydantic import ValidationError
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 if str(PROJECT_ROOT) not in sys.path:
@@ -9,49 +10,49 @@ if str(PROJECT_ROOT) not in sys.path:
 
 from app.database import Base, SessionLocal, engine
 from app.models import Application
-
-ALLOWED_STATUSES = {"applied", "interviewing", "offer", "rejected", "withdrawn"}
-
-
-def parse_date(value: str):
-    return datetime.strptime(value.strip(), "%Y-%m-%d").date()
+from app.schemas import ApplicationCreate
 
 
-def normalize_status(value: str) -> str:
-    status = value.strip().lower()
-    if status not in ALLOWED_STATUSES:
-        return "applied"
-    return status
+def parse_row(row: dict) -> ApplicationCreate:
+    """Check one CSV row with the same rules the API uses."""
+    # Leave out blank cells so the schema applies its defaults or reports them missing.
+    values = {
+        name: value.strip()
+        for name, value in row.items()
+        if name and value and value.strip()
+    }
+    if "status" in values:
+        values["status"] = values["status"].lower()
+    return ApplicationCreate(**values)
 
 
-def import_csv(csv_path: Path) -> int:
+def describe_error(error: ValidationError) -> str:
+    """Turn a validation error into one readable line."""
+    return "; ".join(f"{item['loc'][0]}: {item['msg']}" for item in error.errors())
+
+
+def import_csv(csv_path: Path) -> tuple[int, list[str]]:
+    """Save the valid rows. Return how many were saved and a message for each bad row."""
     db = SessionLocal()
     inserted = 0
+    errors = []
 
     try:
         with csv_path.open("r", encoding="utf-8", newline="") as file:
             reader = csv.DictReader(file)
 
             for row in reader:
-                application = Application(
-                    company_name=row.get("company_name", "").strip(),
-                    job_title=row.get("job_title", "").strip(),
-                    application_date=parse_date(row.get("application_date", "")),
-                    status=normalize_status(row.get("status", "applied")),
-                    interview_round=int(row.get("interview_round", "0")),
-                    notes=(row.get("notes") or "").strip() or None,
-                    result=(row.get("result") or "pending").strip() or "pending",
-                )
-
-                # Skip rows that are clearly incomplete.
-                if not application.company_name or not application.job_title:
+                try:
+                    data = parse_row(row)
+                except ValidationError as error:
+                    errors.append(f"Line {reader.line_num}: {describe_error(error)}")
                     continue
 
-                db.add(application)
+                db.add(Application(**data.model_dump()))
                 inserted += 1
 
         db.commit()
-        return inserted
+        return inserted, errors
     finally:
         db.close()
 
@@ -62,8 +63,13 @@ def main():
         raise FileNotFoundError(f"CSV file not found: {csv_path}")
 
     Base.metadata.create_all(bind=engine)
-    inserted_count = import_csv(csv_path)
+    inserted_count, errors = import_csv(csv_path)
     print(f"Imported {inserted_count} records from {csv_path}")
+
+    if errors:
+        print(f"Skipped {len(errors)} invalid rows:")
+        for error in errors:
+            print(f"  {error}")
 
 
 if __name__ == "__main__":

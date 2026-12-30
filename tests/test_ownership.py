@@ -4,16 +4,19 @@ from datetime import date, datetime, timedelta, timezone
 
 import jwt
 import pytest
+from fastapi.routing import APIRoute
 from sqlalchemy.exc import IntegrityError
 
 from app.main import app
 from app.models import Application
 from app.security import ALGORITHM, SECRET_KEY
 
-APPLICATION_ENDPOINTS = sorted(
+# Everything else must require login. Add a path here only on purpose.
+PUBLIC_PATHS = {"/", "/auth/register", "/auth/login"}
+PROTECTED_ENDPOINTS = sorted(
     (method, route.path)
     for route in app.routes
-    if route.path.startswith("/applications")
+    if isinstance(route, APIRoute) and route.path not in PUBLIC_PATHS
     for method in route.methods
 )
 NEW_APPLICATION = {
@@ -42,14 +45,16 @@ def alices(alice, create_application):
 # --- Login is required ---
 
 
-def test_all_application_endpoints_are_checked_below():
-    assert len(APPLICATION_ENDPOINTS) == 8
+def test_all_private_endpoints_are_checked_below():
+    # 8 for applications, 6 for interviews and /auth/me.
+    assert len(PROTECTED_ENDPOINTS) == 15
 
 
-@pytest.mark.parametrize(("method", "path"), APPLICATION_ENDPOINTS)
-def test_every_application_endpoint_requires_login(anonymous_client, method, path):
+@pytest.mark.parametrize(("method", "path"), PROTECTED_ENDPOINTS)
+def test_every_private_endpoint_requires_login(anonymous_client, method, path):
     """Reads the endpoints from the app, so a new unprotected one fails this test."""
-    response = anonymous_client.request(method, path.replace("{application_id}", "1"))
+    url = path.replace("{application_id}", "1").replace("{interview_id}", "1")
+    response = anonymous_client.request(method, url)
     assert response.status_code == 401
     assert response.headers["WWW-Authenticate"] == "Bearer"
 
@@ -142,6 +147,116 @@ def test_pages_are_filled_with_own_records_only(alice, bob):
     page_2 = bob.get("/applications?page=2&page_size=2").json()
     assert [item["id"] for item in page_1] == [own[2], own[1]]
     assert [item["id"] for item in page_2] == [own[0]]
+
+
+# --- Bob cannot reach Alice's interview ---
+
+
+@pytest.fixture
+def alices_interview(alices, create_interview):
+    return create_interview(alices["id"], notes="Private notes")
+
+
+@pytest.fixture
+def bobs_application(bob):
+    return bob.post("/applications", json=NEW_APPLICATION).json()
+
+
+def new_interview(application_id):
+    return {
+        "application_id": application_id,
+        "interview_date": "2026-11-15T10:00:00Z",
+        "interview_round": 1,
+        "interview_type": "hr",
+    }
+
+
+@pytest.mark.parametrize("method", ["get", "put", "delete"])
+def test_other_users_interview_looks_like_it_does_not_exist(bob, alices_interview, method):
+    kwargs = {"json": {"status": "cancelled"}} if method == "put" else {}
+    real = bob.request(method, f"/interviews/{alices_interview['id']}", **kwargs)
+    missing = bob.request(method, "/interviews/9999", **kwargs)
+
+    assert real.status_code == missing.status_code == 404
+    assert real.json() == missing.json() == {"detail": "Interview not found"}
+
+
+def test_failed_update_and_delete_leave_the_interview_unchanged(alice, bob, alices_interview):
+    url = f"/interviews/{alices_interview['id']}"
+    bob.put(url, json={"status": "cancelled", "notes": None})
+    bob.delete(url)
+    assert alice.get(url).json() == alices_interview
+
+
+def test_interview_list_shows_only_own_records(alice, bob, alices_interview, bobs_application):
+    assert bob.get("/interviews/").json() == []
+
+    bobs = bob.post("/interviews/", json=new_interview(bobs_application["id"])).json()
+    assert [item["id"] for item in bob.get("/interviews/").json()] == [bobs["id"]]
+    assert [item["id"] for item in alice.get("/interviews/").json()] == [alices_interview["id"]]
+
+
+def test_interview_pages_are_filled_with_own_records_only(
+    alice, bob, alices, bobs_application
+):
+    own = []
+    for _ in range(3):
+        alice.post("/interviews/", json=new_interview(alices["id"]))
+        created = bob.post("/interviews/", json=new_interview(bobs_application["id"]))
+        own.append(created.json()["id"])
+
+    page_1 = bob.get("/interviews/?page=1&page_size=2").json()
+    page_2 = bob.get("/interviews/?page=2&page_size=2").json()
+    assert [item["id"] for item in page_1 + page_2] == own[::-1]
+    assert len(page_1) == 2
+
+
+def test_cannot_list_interviews_of_another_users_application(alice, bob, alices_interview):
+    path = f"/interviews/application/{alices_interview['application_id']}"
+    assert [item["id"] for item in alice.get(path).json()] == [alices_interview["id"]]
+
+    response = bob.get(path)
+    assert response.status_code == 404
+    assert response.json() == bob.get("/interviews/application/9999").json()
+
+
+def test_cannot_add_an_interview_to_another_users_application(alice, bob, alices):
+    real = bob.post("/interviews/", json=new_interview(alices["id"]))
+    missing = bob.post("/interviews/", json=new_interview(9999))
+
+    assert real.status_code == missing.status_code == 404
+    assert real.json() == missing.json() == {"detail": "Application not found"}
+    assert alice.get("/interviews/").json() == []
+
+
+def test_cannot_move_own_interview_into_another_users_application(
+    alice, bob, alices, bobs_application
+):
+    bobs = bob.post("/interviews/", json=new_interview(bobs_application["id"])).json()
+
+    response = bob.put(f"/interviews/{bobs['id']}", json={"application_id": alices["id"]})
+
+    assert response.status_code == 404
+    assert bob.get(f"/interviews/{bobs['id']}").json() == bobs
+    assert alice.get("/interviews/").json() == []
+
+
+def test_cannot_take_another_users_interview(alice, bob, alices_interview, bobs_application):
+    url = f"/interviews/{alices_interview['id']}"
+
+    response = bob.put(url, json={"application_id": bobs_application["id"]})
+
+    assert response.status_code == 404
+    assert bob.get("/interviews/").json() == []
+    assert alice.get(url).json() == alices_interview
+
+
+def test_deleting_own_application_keeps_other_users_interviews(
+    alice, bob, alices_interview, bobs_application
+):
+    bob.post("/interviews/", json=new_interview(bobs_application["id"]))
+    assert bob.delete(f"/applications/{bobs_application['id']}").status_code == 204
+    assert alice.get("/interviews/").json() == [alices_interview]
 
 
 # --- Ownership comes from the token ---

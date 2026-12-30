@@ -1,4 +1,4 @@
-from sqlalchemy import Column, Integer, String, Text, DateTime, ForeignKey, func
+from sqlalchemy import Column, Integer, String, Text, ForeignKey, func
 from sqlalchemy.orm import relationship
 
 from .database import Base, UTCDateTime
@@ -27,7 +27,7 @@ class Interview(Base):
     notes = Column(Text, nullable=True)
 
     created_at = Column(
-        DateTime(timezone=True),
+        UTCDateTime,
         server_default=func.now(),
         nullable=False
     )

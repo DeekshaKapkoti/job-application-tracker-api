@@ -5,7 +5,9 @@ from pydantic import (
     AfterValidator,
     AwareDatetime,
     BaseModel,
+    EmailStr,
     Field,
+    SecretStr,
     StringConstraints,
     field_validator,
 )
@@ -41,6 +43,10 @@ UtcDatetime = Annotated[
 ]
 
 
+# Lowercase, so Alice@example.com and alice@example.com are the same account.
+NormalizedEmail = Annotated[EmailStr, AfterValidator(str.lower)]
+
+
 def reject_null(value):
     """Refuse an explicit null for a field the database requires.
 
@@ -50,6 +56,35 @@ def reject_null(value):
     if value is None:
         raise ValueError("must not be null; leave the field out to keep its value")
     return value
+
+
+class UserCreate(BaseModel):
+    model_config = {"extra": "forbid"}
+
+    email: NormalizedEmail
+    # SecretStr is shown as ********** if it is ever printed or logged.
+    password: SecretStr = Field(min_length=12, max_length=128)
+
+    @field_validator("password")
+    @classmethod
+    def reject_broken_text(cls, value: SecretStr) -> SecretStr:
+        """Refuse text that cannot be encoded, such as half an emoji."""
+        try:
+            value.get_secret_value().encode("utf-8")
+        except UnicodeEncodeError:
+            # "from None" keeps the password out of the chained error.
+            raise ValueError("contains invalid characters") from None
+        return value
+
+
+class UserResponse(BaseModel):
+    """What the API may show about a user. Never add a password or hash here."""
+
+    id: int
+    email: str
+    created_at: datetime
+
+    model_config = {"from_attributes": True}
 
 
 class ApplicationBase(BaseModel):

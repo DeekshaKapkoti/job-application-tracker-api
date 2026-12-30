@@ -1,8 +1,11 @@
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
+from fastapi.encoders import jsonable_encoder
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import JSONResponse
 
 from . import models, interview_models
 from .database import Base, engine
-from .routers import applications
+from .routers import applications, auth
 from .api_interviews import router as interview_router
 
 # Create database tables
@@ -14,7 +17,19 @@ app = FastAPI(
     version="1.0.0",
 )
 
+
+@app.exception_handler(RequestValidationError)
+def handle_validation_error(_request: Request, exc: RequestValidationError):
+    """Return the usual 422 without "input", which would repeat a rejected password."""
+    errors = [
+        {key: value for key, value in error.items() if key != "input"}
+        for error in exc.errors()
+    ]
+    return JSONResponse(status_code=422, content={"detail": jsonable_encoder(errors)})
+
+
 # Register API routers
+app.include_router(auth.router)
 app.include_router(applications.router)
 app.include_router(interview_router)
 

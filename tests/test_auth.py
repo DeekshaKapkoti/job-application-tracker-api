@@ -134,7 +134,16 @@ def test_error_responses_never_repeat_the_password(client, payload):
 def test_malformed_text_returns_422_instead_of_crashing(client):
     # Half of an emoji: valid JSON, but not valid text.
     body = json.dumps({"email": EMAIL, "password": "\ud83d" * 12})
-    assert client.post("/auth/register", content=body).status_code == 422
+    response = client.post(
+        "/auth/register", content=body, headers={"Content-Type": "application/json"}
+    )
+    assert response.status_code == 422
+    assert response.json()["detail"][0]["loc"] == ["body", "password"]
+
+
+def test_json_without_a_content_type_header_is_still_accepted(client):
+    body = json.dumps({"email": EMAIL, "password": PASSWORD})
+    assert client.post("/auth/register", content=body).status_code == 201
 
 
 def test_password_is_hidden_when_the_request_is_printed():

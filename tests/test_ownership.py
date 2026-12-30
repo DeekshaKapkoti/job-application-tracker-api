@@ -4,7 +4,7 @@ from datetime import date, datetime, timedelta, timezone
 
 import jwt
 import pytest
-from fastapi.routing import APIRoute
+from fastapi.routing import iter_route_contexts
 from sqlalchemy.exc import IntegrityError
 
 from app.main import app
@@ -12,11 +12,20 @@ from app.models import Application
 from app.security import ALGORITHM, SECRET_KEY
 
 # Everything else must require login. Add a path here only on purpose.
-PUBLIC_PATHS = {"/", "/auth/register", "/auth/login"}
+PUBLIC_PATHS = {
+    "/",
+    "/auth/register",
+    "/auth/login",
+    "/docs",
+    "/docs/oauth2-redirect",
+    "/redoc",
+    "/openapi.json",
+}
 PROTECTED_ENDPOINTS = sorted(
     (method, route.path)
-    for route in app.routes
-    if isinstance(route, APIRoute) and route.path not in PUBLIC_PATHS
+    # Lists every route, including any that are hidden from the docs.
+    for route in iter_route_contexts(app.routes)
+    if route.path not in PUBLIC_PATHS
     for method in route.methods
 )
 NEW_APPLICATION = {

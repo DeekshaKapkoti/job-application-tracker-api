@@ -15,6 +15,9 @@ app = FastAPI(
     title="Job Application and Interview Preparation Tracker API",
     description="A simple API for tracking job applications and interview preparation.",
     version="1.0.0",
+    # Keep accepting JSON sent without a Content-Type header, as before FastAPI 0.170.
+    # This is safe here because login uses a header, which other websites cannot send.
+    strict_content_type=False,
 )
 
 

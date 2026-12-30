@@ -1,7 +1,18 @@
 from sqlalchemy import Column, Date, DateTime, Integer, String, Text, func
 from sqlalchemy.orm import relationship
 
-from .database import Base
+from .database import Base, UTCDateTime
+
+
+class User(Base):
+    __tablename__ = "users"
+
+    id = Column(Integer, primary_key=True)
+    # unique=True lets the database itself refuse a second account with the same email.
+    email = Column(String(254), nullable=False, unique=True, index=True)
+    # Only the Argon2 hash is stored, never the password.
+    hashed_password = Column(String(255), nullable=False)
+    created_at = Column(UTCDateTime, server_default=func.now(), nullable=False)
 
 
 class Application(Base):

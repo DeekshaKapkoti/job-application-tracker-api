@@ -1,16 +1,10 @@
 # Job Application and Interview Preparation Tracker API
 
-> **Attribution:** This project extends [innovationty/interview-tracker-api](https://github.com/innovationty/interview-tracker-api), which is the work of its original author. The interviews feature and the improvements listed under [Credits and Contributions](#credits-and-contributions) were added by Deeksha Kapkoti.
+> **Attribution:** This project extends [innovationty/interview-tracker-api](https://github.com/innovationty/interview-tracker-api), which is the work of its original author. User accounts, private data, the interviews feature and the improvements listed under [Credits and Contributions](#credits-and-contributions) were added by Deeksha Kapkoti.
 
 ## Project Overview
 
-This project is a backend-only REST API. The original version was built by its author for university coursework. It helps users track job applications, interview stages, notes, and outcomes in a simple and structured way.
-
-The API is designed to be:
-
-- easy to understand for students
-- suitable for Swagger UI demonstration
-- suitable for a technical report and oral presentation
+This project is a backend-only REST API. The original version was built by its author for university coursework. It helps users track job applications, interview stages, notes, and outcomes in a simple and structured way. Each user logs in and can only reach their own data.
 
 ## Credits and Contributions
 
@@ -30,13 +24,15 @@ By Deeksha Kapkoti, November to December 2026, all commits after `35da408`:
 
 | Area | Contribution | Files |
 |---|---|---|
+| Accounts and login | Registration, Argon2 password hashing and 30-minute JWT access tokens | `app/routers/auth.py`, `app/security.py`, `app/dependencies.py`, `app/user_crud.py`, `app/config.py` (new) |
+| Private data | Every application has an owner, and interviews are private through their application | `app/crud.py`, `app/interview_crud.py`, `app/models.py` |
 | Interviews | New `interviews` table linked to applications, with full create, read, update and delete endpoints | `app/api_interviews.py`, `app/interview_crud.py`, `app/interview_models.py` (new) |
 | Time zones | Interview times must include a time zone and are stored in UTC | `app/database.py`, `app/schemas.py` |
 | Validation | `null` in required fields, unknown fields, blank names and out-of-range IDs return 422 instead of crashing or being ignored | `app/schemas.py`, `app/routers/applications.py` |
 | Data integrity | Foreign keys are enforced, and deleting an application deletes its interviews | `app/database.py`, `app/models.py` |
 | Search | `%` and `_` are treated as plain text | `app/crud.py` |
 | CSV import | Rows are checked with the API's rules, and invalid rows are reported instead of changed | `scripts/import_applications_csv.py` |
-| Tests | Grew from 10 to 90, using an in-memory database | `tests/` |
+| Tests and CI | Grew from 10 to 222 tests, run by GitHub Actions on pushes and pull requests | `tests/`, `.github/workflows/tests.yml` |
 
 These additions were developed with AI assistance (Claude Code).
 
@@ -50,18 +46,10 @@ git diff 35da408 HEAD
 
 The original repository had no license when checked on 30 December 2026, so its author keeps all rights to the original code. This repository does not grant permission to reuse that code. Please contact the original author about reuse.
 
-## Coursework Purpose
-
-This system demonstrates core web service concepts required in a typical university module:
-
-- API design with clear endpoints
-- SQL database integration
-- data validation and serialization
-- CRUD operations
-- structured testing with pytest
-
 ## Main Features
 
+- Register, log in and view your account
+- Keep each user's applications and interviews private
 - Create a job application record
 - List all application records
 - Retrieve one application by ID
@@ -80,42 +68,43 @@ This system demonstrates core web service concepts required in a typical univers
 - SQLAlchemy ORM: model and database interaction layer
 - Pydantic: request validation and response schemas
 - Uvicorn: ASGI server for running FastAPI
+- PyJWT: signed login tokens
+- pwdlib with Argon2: password hashing
 - pytest + TestClient: automated endpoint tests
+- GitHub Actions: runs the tests automatically
 
 ## Why FastAPI
 
-FastAPI was chosen because it is well suited for coursework projects:
+The original author chose FastAPI for:
 
 - clear, modern Python syntax
 - built-in request validation with Pydantic
 - automatic Swagger UI generation
 - easy mapping between models, schemas, and endpoints
 
-This makes the project straightforward to explain in an oral exam.
-
 ## Why SQLite
 
 SQLite was chosen for simplicity and portability:
 
 - no separate database server is required
-- easy setup for local testing and marking
+- easy setup for local testing
 - fully compatible with SQLAlchemy ORM
 
 It is ideal for a student backend API where the focus is API design and data handling.
 
 ## Data Source and Licensing
 
-This coursework project uses a small seed CSV file for local demonstration:
+This project uses a small seed CSV file for local demonstration:
 
 - data/job_applications_seed.csv
 
-The seed file is educational sample data for testing the API flow. For assessed submissions that require public datasets, the same import workflow can be used with a dataset from:
+The seed file is educational sample data for testing the API flow. The same import workflow can be used with a public dataset from:
 
 - Kaggle: https://www.kaggle.com/datasets
 - data.gov.uk: https://www.data.gov.uk/
 - Google Dataset Search: https://datasetsearch.research.google.com/
 
-Always verify dataset license terms and cite the dataset source in your technical report.
+Always verify dataset license terms and cite the dataset source.
 
 ## AI-Assisted Dataset Workflow
 
@@ -130,49 +119,65 @@ Generative AI can support a simple workflow:
 ## Project Structure
 
 ```text
-webcwk1/
+interview-tracker-api/
+|-- .github/workflows/tests.yml    Runs the tests on GitHub
 |-- app/
-|   |-- __init__.py
-|   |-- main.py
-|   |-- database.py
-|   |-- models.py
-|   |-- schemas.py
-|   |-- crud.py
-|   |-- api_interviews.py
-|   |-- interview_crud.py
-|   |-- interview_models.py
+|   |-- main.py                    Creates the app and connects the routes
+|   |-- config.py                  Reads settings from the environment
+|   |-- database.py                Database connection and UTC column type
+|   |-- models.py                  users and applications tables
+|   |-- interview_models.py        interviews table
+|   |-- schemas.py                 Input checks and response formats
+|   |-- security.py                Password hashing and tokens
+|   |-- dependencies.py            Finds the logged-in user
+|   |-- user_crud.py               User queries
+|   |-- crud.py                    Application queries
+|   |-- interview_crud.py          Interview queries
+|   |-- api_interviews.py          /interviews endpoints
 |   |-- routers/
-|       |-- __init__.py
-|       |-- applications.py
+|       |-- auth.py                /auth endpoints
+|       |-- applications.py        /applications endpoints
+|-- data/job_applications_seed.csv
+|-- scripts/import_applications_csv.py
 |-- tests/
-|   |-- __init__.py
-|   |-- conftest.py
-|   |-- test_applications.py
-|   |-- test_import_csv.py
-|   |-- test_interviews.py
-|-- data/
-|   |-- job_applications_seed.csv
-|-- scripts/
-|   |-- import_applications_csv.py
+|-- .env.example                   Template for your private .env file
+|-- Dockerfile
 |-- requirements.txt
-|-- README.md
 ```
 
 ## Installation
 
+Python 3.12 is recommended. It is the version used by the tests and the Docker image.
+
 1. Clone the repository and open the project folder.
 2. Create and activate a virtual environment.
+
+   Windows PowerShell:
+
+   ```powershell
+   py -3.12 -m venv .venv
+   .venv\Scripts\Activate.ps1
+   ```
+
+   macOS or Linux:
+
+   ```bash
+   python3.12 -m venv .venv
+   source .venv/bin/activate
+   ```
+
 3. Install dependencies:
 
-```bash
-pip install -r requirements.txt
-```
+   ```bash
+   python -m pip install -r requirements.txt
+   ```
 
-4. Copy `.env.example` to `.env`, then set `SECRET_KEY` to the output of:
+4. Copy `.env.example` to a new file named `.env`.
+5. Create a secret key, then paste it after `SECRET_KEY=` in `.env`:
 
-```bash
-python -c "import secrets; print(secrets.token_urlsafe(48))"
-```
+   ```bash
+   python -c "import secrets; print(secrets.token_urlsafe(48))"
+   ```
 
 The app does not start without a `SECRET_KEY` of at least 32 characters. It signs the login tokens, so keep `.env` private. On a server, set it as an environment variable instead.
 
@@ -181,8 +186,11 @@ The app does not start without a `SECRET_KEY` of at least 32 characters. It sign
 Run the API server:
 
 ```bash
-uvicorn app.main:app --reload
+python -m uvicorn app.main:app --reload
 ```
+
+The app creates `job_tracker.db` on the first start. A database made before user accounts were added does not have the `owner_id` column and cannot be used: rename it and let the app create a new one.
+
 Default local URL:
 
 - http://127.0.0.1:8000
@@ -265,14 +273,34 @@ Clients should convert the returned time to the user's local time for display. T
 ## Running Tests
 
 ```bash
-python -m pytest tests -q
+python -m pytest -q
 ```
 
-The tests use an in-memory database and never open `job_tracker.db`.
+There are 222 tests. They use an in-memory database and never open `job_tracker.db`. GitHub Actions also runs them with Python 3.12 on every push and pull request.
+
+| File | Tests | Covers |
+|---|---|---|
+| `test_applications.py` | 43 | Application endpoints |
+| `test_interviews.py` | 45 | Interview endpoints and time zones |
+| `test_ownership.py` | 43 | Login required, and two users kept apart |
+| `test_login.py` | 39 | Login, tokens and the secret key |
+| `test_auth.py` | 36 | Registration |
+| `test_security.py` | 9 | Password hashing |
+| `test_users.py` | 4 | Users table |
+| `test_import_csv.py` | 3 | CSV import |
 
 ## Deployment
 
-The current PythonAnywhere deployment flow is documented in [PYTHONANYWHERE_DEPLOYMENT.md](PYTHONANYWHERE_DEPLOYMENT.md). It uses the experimental `pa website create` ASGI command that matches the live deployment setup.
+The original author's PythonAnywhere steps are in [PYTHONANYWHERE_DEPLOYMENT.md](PYTHONANYWHERE_DEPLOYMENT.md). They have not been tested with this version, and the `polowu.pythonanywhere.com` address in them belongs to the original deployment.
+
+Any deployment of this version must set `SECRET_KEY` as an environment variable and use HTTPS, because passwords and tokens are sent with requests.
+
+## Known Limitations
+
+- Login attempts are not limited yet.
+- There is no logout, password reset or email confirmation. A token works until it expires.
+- Filter and search results are not paginated.
+- SQLite suits local use and small deployments. There are no database migrations yet.
 
 ## Import Seed Data
 
@@ -308,20 +336,3 @@ Primary API documentation is available in two formats:
 
 - Live Swagger UI: `http://127.0.0.1:8000/docs`
 - OpenAPI JSON: `http://127.0.0.1:8000/openapi.json`
-
-For coursework submission, export the API docs to PDF and place the file in this repository.
-Recommended filename:
-
-- `API_DOCUMENTATION.pdf`
-
-Then add its repository link in your technical report submission section.
-
-## Submission Checklist (Coursework 1)
-
-- Public GitHub repository with visible commit history
-- Runnable source code matching the presented version
-- README with setup, run, and docs links
-- API documentation file (PDF) referenced from README/report
-- Technical report with GenAI declaration
-- Presentation slides for oral exam
-- Optional deployment URL and demonstration evidence

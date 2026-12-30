@@ -30,6 +30,8 @@ This system demonstrates core web service concepts required in a typical univers
 - Filter records by status
 - Search records by company name or job title
 - View summary metrics for application progress
+- Create, list, view, update and delete interviews linked to an application
+- Store interview times in UTC, whatever time zone they are sent in
 
 ## Technology Stack
 
@@ -96,12 +98,18 @@ webcwk1/
 |   |-- models.py
 |   |-- schemas.py
 |   |-- crud.py
+|   |-- api_interviews.py
+|   |-- interview_crud.py
+|   |-- interview_models.py
 |   |-- routers/
 |       |-- __init__.py
 |       |-- applications.py
 |-- tests/
 |   |-- __init__.py
+|   |-- conftest.py
 |   |-- test_applications.py
+|   |-- test_import_csv.py
+|   |-- test_interviews.py
 |-- data/
 |   |-- job_applications_seed.csv
 |-- scripts/
@@ -127,7 +135,6 @@ Run the API server:
 ```bash
 uvicorn app.main:app --reload
 ```
-
 Default local URL:
 
 - http://127.0.0.1:8000
@@ -142,11 +149,62 @@ Alternative OpenAPI JSON:
 
 - http://127.0.0.1:8000/openapi.json
 
+## Interview Endpoints
+
+| Method | Path | Purpose |
+|---|---|---|
+| POST | `/interviews/` | Create an interview for an existing application |
+| GET | `/interviews/?page=1&page_size=20` | List interviews, newest first (`page_size` is 1 to 100) |
+| GET | `/interviews/{interview_id}` | Get one interview |
+| GET | `/interviews/application/{application_id}` | List the interviews of one application |
+| PUT | `/interviews/{interview_id}` | Update only the fields that are sent |
+| DELETE | `/interviews/{interview_id}` | Delete an interview |
+
+Deleting an application also deletes its interviews.
+
+Example request body for `POST /interviews/`:
+
+```json
+{
+  "application_id": 1,
+  "interview_date": "2026-11-15T10:00:00+05:30",
+  "interview_round": 1,
+  "interview_type": "technical"
+}
+```
+
+- `interview_type`: `technical`, `hr` or `managerial`
+- `status`: `scheduled` (default), `completed` or `cancelled`
+
+### Interview Times and Time Zones
+
+`interview_date` must include a time zone. It is stored and returned in UTC.
+
+| Sent | Result |
+|---|---|
+| `2026-11-15T10:00:00+05:30` | Accepted, returned as `2026-11-15T04:30:00Z` |
+| `2026-11-15T10:00:00Z` | Accepted, returned unchanged (`Z` means UTC) |
+| `2026-11-15T10:00:00` | Refused with 422, because the time zone is unknown |
+
+Clients should convert the returned time to the user's local time for display. The original offset is not kept.
+
+`created_at` and `updated_at` are also in UTC when using SQLite, but are returned without the `Z`.
+
+## Error Responses
+
+| Code | Meaning |
+|---|---|
+| 400 | The search keyword is blank |
+| 404 | The application or interview does not exist |
+| 422 | The request is invalid: for example a wrong value, an unknown field name, `null` in a required field, or an ID outside 1 to 2147483647 |
+
 ## Running Tests
 
 ```bash
-pytest -q
+python -m pytest tests -q
 ```
+
+The tests use an in-memory database and never open `job_tracker.db`.
 
 ## Deployment
 
@@ -154,7 +212,7 @@ The current PythonAnywhere deployment flow is documented in [PYTHONANYWHERE_DEPL
 
 ## Import Seed Data
 
-The repository includes a professional seed dataset with **50 job application records** from leading technology companies (Google, Microsoft, Amazon, Apple, Netflix, Tesla, IBM, Oracle, Spotify, and others).
+The repository includes a professional seed dataset with **49 job application records** from leading technology companies (Google, Microsoft, Amazon, Apple, Netflix, Tesla, IBM, Oracle, Spotify, and others).
 
 Run the CSV import script to load the dataset:
 
@@ -169,7 +227,7 @@ Imported 49 records from data\job_applications_seed.csv
 
 **Dataset Coverage:**
 - **49 job applications** from top global tech companies
-- **Status distribution**: 12 applied, 20 interviewing, 10 offers, 9 rejected, 6 withdrawn
+- **Status distribution**: 8 applied, 18 interviewing, 10 offers, 8 rejected, 5 withdrawn
 - **Interview progression**: Records with 0-4 interview rounds
 - **Realistic scenarios**: Phone screens, coding assessments, system design rounds, offers, and rejections
 
@@ -177,7 +235,7 @@ The import script uses the AI-assisted workflow pattern:
 1. **Source identification**: Professional dataset covering major tech companies
 2. **Format inspection**: CSV with company_name, job_title, application_date, status, interview_round, notes, result
 3. **Schema mapping**: Python script maps CSV columns to Application ORM model fields
-4. **Batch import**: Database transaction handles all 50 records with validation
+4. **Batch import**: Database transaction handles all 49 records. Each row is checked with the same rules as the API, and invalid rows are skipped and reported with their line number
 5. **Outcome verification**: SQL query confirms all records persisted successfully
 
 ## API Documentation

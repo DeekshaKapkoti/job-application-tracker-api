@@ -1,0 +1,11 @@
+# Secrets and personal data must never be copied into an image.
+.env
+.env.*
+*.db
+
+.git
+.venv*
+venv
+**/__pycache__
+.pytest_cache
+.vscode

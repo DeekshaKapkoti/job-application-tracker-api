@@ -1,4 +1,5 @@
 .venv/
+.venv312/
 __pycache__/
 *.py[cod]
 *.pyo
@@ -14,6 +15,7 @@ htmlcov/
 
 .env
 .env.*
+!.env.example
 *.db
 job_tracker.db
 
@@ -26,9 +28,6 @@ build/
 
 # Railway
 .railway/
-
-# Docker
-.dockerignore
 
 # Environment
 venv/
